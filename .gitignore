@@ -1,0 +1,6 @@
+# Downloaded reference audio (re-acquirable via yt-dlp; see docs/RESEARCH.md)
+research/audio/*/audio.wav
+research/audio/*/audio16k.wav
+node_modules/
+dl/
+*.log

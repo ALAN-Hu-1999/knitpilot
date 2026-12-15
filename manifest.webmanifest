@@ -1,0 +1,19 @@
+{
+  "name": "KnitPilot · 针织助手",
+  "short_name": "KnitPilot",
+  "description": "LK150 平针机无手计数助手：指令导入、自动行数计数、针操作确认点、中文语音提醒。本地处理，无账号无云同步。",
+  "lang": "zh-CN",
+  "dir": "ltr",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0b1512",
+  "theme_color": "#0e3b2e",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" },
+    { "src": "icons/icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }
+  ]
+}

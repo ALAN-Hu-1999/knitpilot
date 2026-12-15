@@ -1,0 +1,61 @@
+{
+  "kifVersion": "1.0",
+  "meta": {
+    "titleZh": "示例围巾（两片平针）",
+    "title": "Sample scarf",
+    "machine": "Silver Reed LK150",
+    "needleCount": 150,
+    "source": "KnitPilot 内置示例（虚构，仅供试用计数与确认流程）",
+    "notes": "针号从操作者左侧 1 到右侧 150。区域 1 起针 80 针编织 40 行，中途加针；区域 2 收针。"
+  },
+  "sections": [
+    {
+      "id": "body",
+      "nameZh": "围巾主体",
+      "nameEn": "Scarf body",
+      "totalRows": 40,
+      "initialNeedles": { "from": 36, "to": 115 },
+      "operations": [
+        {
+          "id": "cast-on",
+          "type": "castOn",
+          "afterRows": 0,
+          "needles": { "from": 36, "to": 115 },
+          "textZh": "起针：36–115 号针全部推到工作位（B位），挂线起针",
+          "sourceRef": "示例说明"
+        },
+        {
+          "id": "tension-5",
+          "type": "tension",
+          "afterRows": 0,
+          "params": { "tension": 5 },
+          "textZh": "张力拨盘拨到 5"
+        },
+        {
+          "id": "inc-20",
+          "type": "increase",
+          "afterRows": 20,
+          "needles": { "list": [35, 116] },
+          "params": { "description": "在两侧各加 1 针（35 号与 116 号），新针推到工作位" },
+          "textZh": "加针：第 20 行后，在 35 号与 116 号各加 1 针"
+        }
+      ]
+    },
+    {
+      "id": "finish",
+      "nameZh": "收针结束",
+      "nameEn": "Bind-off",
+      "totalRows": 2,
+      "initialNeedles": { "from": 35, "to": 116 },
+      "operations": [
+        {
+          "id": "bind-off",
+          "type": "bindOff",
+          "afterRows": 2,
+          "needles": { "from": 35, "to": 116 },
+          "textZh": "收针：编织 2 行后，按说明书方法收针下机"
+        }
+      ]
+    }
+  ]
+}

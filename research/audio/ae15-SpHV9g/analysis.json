@@ -1,0 +1,21 @@
+{
+ "file": "research/audio/ae15-SpHV9g/audio16k.wav",
+ "duration_s": 82.5,
+ "sample_rate": 16000,
+ "noise_floor_rms_median": 0.00231,
+ "threshold_rms": 0.02231,
+ "counts": {
+  "pass_candidates": 0,
+  "clicks": 0,
+  "long_bursts": 0,
+  "uncertain_bursts": 0
+ },
+ "pass_intervals_s_sample": [],
+ "pass_duration_stats_s": {
+  "min": 0,
+  "max": 0,
+  "mean": 0
+ },
+ "events": [],
+ "labeling": "AUTO envelope labels; not human-verified by ear."
+}

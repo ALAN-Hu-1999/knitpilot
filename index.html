@@ -1,0 +1,222 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e3b2e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="mobile-web-app-capable" content="yes">
+<title>KnitPilot · 针织助手</title>
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+<header id="topbar">
+  <div class="brand">🧶 KnitPilot</div>
+  <div id="sensorChip" class="chip">手动模式</div>
+  <button id="voiceBtn" class="icon-btn" aria-label="语音开关">🔊</button>
+  <button id="pauseBtnTop" class="icon-btn" aria-label="暂停/继续">⏸</button>
+</header>
+
+<main>
+  <!-- ============ KNIT VIEW ============ -->
+  <section id="view-knit" class="view active">
+    <div class="knit-head">
+      <div>
+        <div id="projectTitle" class="project-title">—</div>
+        <div id="sectionName" class="section-name">—</div>
+      </div>
+      <div class="row-big">
+        <div id="rowNow" class="row-now">第 0 行</div>
+        <div id="rowTotal" class="row-total">共 0 行</div>
+      </div>
+    </div>
+    <div class="progress-track"><div id="progressBar" class="progress-fill"></div></div>
+
+    <div id="checkpointBanner" class="checkpoint hidden" role="alert">
+      <div class="checkpoint-title">⚠️ 请先完成针操作</div>
+      <div id="checkpointText" class="checkpoint-text">—</div>
+      <button id="confirmOpBtn" class="btn btn-danger btn-xl">✓ 已完成，点此确认继续</button>
+    </div>
+
+    <div id="nextOpCard" class="next-op">
+      <div class="next-op-rows" id="nextOpRows">还剩 — 行</div>
+      <div class="next-op-text" id="nextOpText">—</div>
+    </div>
+
+    <div class="needle-wrap">
+      <div class="needle-labels"><span>1</span><span>50</span><span>100</span><span>150</span></div>
+      <div id="needleBed" class="needle-bed" aria-label="针床示意"></div>
+      <div class="needle-legend"><span class="lg-active"></span> 编织中 <span class="lg-hl"></span> 下一步操作针 <span class="lg-idle"></span> 休针</div>
+    </div>
+
+    <div id="warnBanner" class="warn hidden"></div>
+
+    <div class="controls">
+      <button id="undoBtn" class="btn btn-warn btn-lg">↩ 撤销一行</button>
+      <button id="plusBtn" class="btn btn-primary btn-huge">＋1 行</button>
+      <button id="pauseBtn" class="btn btn-ghost btn-lg">⏸ 暂停</button>
+    </div>
+    <p class="hint" id="knitHint">横屏大字显示 · 数字以本机计数为准，拿不准时点「撤销一行」回退</p>
+  </section>
+
+  <!-- ============ IMPORT VIEW ============ -->
+  <section id="view-import" class="view">
+    <h2>导入编织指令（KIF JSON）</h2>
+    <p class="sub">把 ChatGPT 按《针织指令转换提示词》（帮助页）生成的 JSON 粘贴到下面，或选择文件导入。验证通过后点「开始编织」。</p>
+    <textarea id="kifInput" rows="12" placeholder='{"kifVersion":"1.0","meta":{...},"sections":[...]}'></textarea>
+    <div class="btn-row">
+      <button id="loadSampleBtn" class="btn btn-ghost">载入内置示例</button>
+      <label class="btn btn-ghost file-label">选择 .json 文件<input type="file" id="kifFile" accept=".json,application/json" hidden></label>
+      <button id="validateBtn" class="btn btn-primary">验证并载入</button>
+    </div>
+    <div id="importResult"></div>
+    <div id="ambiguityBox" class="hidden">
+      <h3>⚠️ 未决歧义（必须确认）</h3>
+      <div id="ambiguityList"></div>
+      <label class="check-row"><input type="checkbox" id="ambiguityAck"> 我已确认以上歧义的处理方式，仍按此指令编织</label>
+    </div>
+    <div class="btn-row">
+      <button id="startProjectBtn" class="btn btn-primary btn-lg" disabled>▶ 开始编织（载入当前项目）</button>
+      <button id="resetProgressBtn" class="btn btn-danger-ghost">重置进度（从第 0 行重来）</button>
+    </div>
+    <p class="hint">进度自动保存在本机浏览器中，关掉页面重开可继续。没有账号、没有云同步，数据不上传。</p>
+  </section>
+
+  <!-- ============ SENSORS VIEW ============ -->
+  <section id="view-sensors" class="view">
+    <h2>传感器与校准</h2>
+    <p class="sub">三种自动计数方式可任选：麦克风听声、摄像头看红色标记、或两者融合互证。任何时候都可切回手动，手动按钮永远可用。</p>
+
+    <div class="mode-grid" role="radiogroup" aria-label="计数模式">
+      <label class="mode-card"><input type="radio" name="sensorMode" value="manual"> <strong>手动</strong><span>点按钮＋1（最可靠）</span></label>
+      <label class="mode-card"><input type="radio" name="sensorMode" value="audio"> <strong>🎤 麦克风</strong><span>听云台滑行声</span></label>
+      <label class="mode-card"><input type="radio" name="sensorMode" value="vision"> <strong>📷 摄像头</strong><span>追踪红色胶带标记</span></label>
+      <label class="mode-card"><input type="radio" name="sensorMode" value="fusion"> <strong>🎤📷 融合</strong><span>双传感器互证（推荐）</span></label>
+    </div>
+
+    <div class="btn-row">
+      <button id="sensorStartBtn" class="btn btn-primary btn-lg">▶ 启动传感器</button>
+      <button id="sensorStopBtn" class="btn btn-ghost btn-lg">■ 停止</button>
+      <span id="sensorStatus" class="status-text">未启动</span>
+    </div>
+    <div id="sensorError" class="error-box hidden"></div>
+
+    <div class="cam-wrap">
+      <video id="camVideo" playsinline muted></video>
+      <canvas id="camOverlay"></canvas>
+      <div id="camPlaceholder" class="cam-placeholder">摄像头预览将在这里显示<br>红色标记会被框出，左右两条线是标定边界</div>
+    </div>
+    <div id="markerStatus" class="status-text">标记：—</div>
+
+    <div class="calib-grid">
+      <div class="calib-card">
+        <h3>摄像头边界标定</h3>
+        <p class="hint">把云台推到最左端，点「标定左端」；推到最右端，点「标定右端」。也可以拖动滑块微调。边界按当前编织宽度标定，换窄幅时重标。</p>
+        <label>左边界 <input type="range" id="boundLeft" min="0" max="49" value="8"> <span id="boundLeftVal">8%</span></label>
+        <label>右边界 <input type="range" id="boundRight" min="51" max="100" value="92"> <span id="boundRightVal">92%</span></label>
+        <div class="btn-row">
+          <button id="calibLeftBtn" class="btn btn-ghost">📍 标定左端（当前位置）</button>
+          <button id="calibRightBtn" class="btn btn-ghost">📍 标定右端（当前位置）</button>
+        </div>
+        <label class="check-row"><input type="checkbox" id="mirrorToggle"> 镜像坐标（云台方向与画面相反时勾选）</label>
+      </div>
+      <div class="calib-card">
+        <h3>麦克风标定</h3>
+        <div class="meter-track"><div id="audioMeter" class="meter-fill"></div><div id="audioThreshLine" title="判定阈值"></div></div>
+        <div class="status-text" id="audioLevelText">音量：—</div>
+        <label>灵敏度（越高越不敏感）<input type="range" id="audioSens" min="50" max="250" value="100"> <span id="audioSensVal">1.0×</span></label>
+        <div class="btn-row">
+          <button id="calibNoiseBtn" class="btn btn-ghost">🎙️ 录环境噪声 3 秒（请保持安静）</button>
+        </div>
+        <p class="hint">判定原理：云台完整滑行会产生持续 0.35–5 秒的宽频沙沙声；短促咔哒声（调针）被忽略；长时间大声（说话/环境噪声）会提示你确认，不会默默计数。App 自己的语音播报期间麦克风判定自动静默。</p>
+      </div>
+    </div>
+
+    <div class="calib-card">
+      <h3>传感器模拟（无机器也能测）</h3>
+      <p class="hint">用按钮喂给融合层与真实传感器相同的事件，走完整判定链路：</p>
+      <div class="btn-row wrap">
+        <button id="simFullBtn" class="btn btn-primary">▶ 模拟完整一行</button>
+        <button id="simPartialBtn" class="btn btn-ghost">模拟半行（不应计数）</button>
+        <button id="simOccludedBtn" class="btn btn-ghost">模拟标记遮挡（应询问）</button>
+        <button id="simClickBtn" class="btn btn-ghost">模拟调针咔哒（不应计数）</button>
+        <button id="simAutoBtn" class="btn btn-ghost">自动模拟编织 10 行</button>
+      </div>
+    </div>
+
+    <div class="calib-card">
+      <h3>显示与防休眠</h3>
+      <label class="check-row"><input type="checkbox" id="wakeLockToggle" checked> 编织中保持屏幕常亮（支持的浏览器）</label>
+      <label class="check-row"><input type="checkbox" id="voiceToggle" checked> 中文语音提醒（行数、下一操作、确认点）</label>
+      <p class="hint">无障碍：自动计数失败或不确定时 App 会停下来问你，绝不默默改错行数。所有音视频只在本机处理，不上传。</p>
+    </div>
+  </section>
+
+  <!-- ============ DIAGNOSTICS VIEW ============ -->
+  <section id="view-diag" class="view">
+    <h2>诊断</h2>
+    <div class="stats-grid" id="statsGrid"></div>
+    <div class="btn-row">
+      <button id="exportLogBtn" class="btn btn-ghost">⬇ 导出日志</button>
+      <button id="clearLogBtn" class="btn btn-ghost">清空日志</button>
+      <button id="factoryResetBtn" class="btn btn-danger-ghost">恢复出厂（清全部本机数据）</button>
+    </div>
+    <h3>事件日志（最新在前）</h3>
+    <ol id="logList" class="log-list"></ol>
+  </section>
+
+  <!-- ============ HELP VIEW ============ -->
+  <section id="view-help" class="view">
+    <h2>帮助：PDF → 指令 → 编织</h2>
+    <ol class="steps">
+      <li>把教程 PDF 上传给 ChatGPT，附上下面这段提示词，得到 KIF JSON。</li>
+      <li>复制 JSON，粘贴到「导入」页验证。页面会列出歧义项，确认后开始。</li>
+      <li>把 iPhone 竖立在针床对面（横屏佳），按「传感器」页标定后开始编织；也可以全手动点「＋1 行」。</li>
+      <li>添加到主屏幕：Safari 分享 →「添加到主屏幕」，像 App 一样打开。</li>
+    </ol>
+    <h3>ChatGPT 转换提示词（可直接复制）</h3>
+    <div class="btn-row"><button id="copyPromptBtn" class="btn btn-primary">📋 复制提示词</button></div>
+    <pre id="promptText" class="prompt-box"></pre>
+    <h3>KIF 格式要点</h3>
+    <p class="sub">版本化 JSON：多个区域（sections）、每区总行数、初始针范围、按行锚定的操作（起针/选针/加针/减针/移针/针位/换线/张力/休针/部分编织/收针/不计数移动/说明）。针号 1–150（LK150），操作者左→右。物理操作默认需人工确认；原文含糊处必须写 <code>ambiguity.question</code>，不许猜测。</p>
+    <h3>明天上机检查清单</h3>
+    <ul class="checklist">
+      <li>红色胶带贴在云台朝向手机的侧面，镜头能看到完整行程（左右端都入画）。</li>
+      <li>标定左右边界：云台推到最左点「标定左端」，最右点「标定右端」；窄幅编织时重标。</li>
+      <li>若方向反了，勾「镜像坐标」。</li>
+      <li>先手动编 5 行对表，再开融合模式编 10 行核对行数；遮挡标记一次，确认会弹出询问。</li>
+      <li>在安静环境录一次环境噪声；说话时推云台，确认不误计、也不漏计。</li>
+      <li>断开自动模式，确认手动 ＋1/撤销/确认点完全可用（手动模式是发布门槛）。</li>
+    </ul>
+  </section>
+</main>
+
+<nav id="tabbar">
+  <button data-view="knit" class="tab active">🧶 编织</button>
+  <button data-view="import" class="tab">📥 导入</button>
+  <button data-view="sensors" class="tab">📷 传感器</button>
+  <button data-view="diag" class="tab">🩺 诊断</button>
+  <button data-view="help" class="tab">❓ 帮助</button>
+</nav>
+
+<!-- uncertain-confirmation modal -->
+<div id="askModal" class="modal hidden" role="alertdialog" aria-labelledby="askTitle">
+  <div class="modal-card">
+    <div id="askTitle" class="modal-title">🤔 刚才那一下算编织了一行吗？</div>
+    <p id="askDetail" class="modal-text">传感器不确定，已暂停自动计数，请确认。</p>
+    <div class="btn-row center">
+      <button id="askYesBtn" class="btn btn-primary btn-xl">✓ 算一行</button>
+      <button id="askNoBtn" class="btn btn-ghost btn-xl">✗ 不算</button>
+    </div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
