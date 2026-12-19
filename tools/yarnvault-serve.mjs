@@ -12,6 +12,7 @@ const allowed = new Map(Object.entries({
   '/css/yarnvault.css': ['css/yarnvault.css', 'text/css; charset=utf-8'],
   '/js/yarnvault-ui.js': ['js/yarnvault-ui.js', 'text/javascript; charset=utf-8'],
   '/js/yarnvault-store.js': ['js/yarnvault-store.js', 'text/javascript; charset=utf-8'],
+  '/js/yarnvault-recovery.js': ['js/yarnvault-recovery.js', 'text/javascript; charset=utf-8'],
   '/js/yarn-intake.js': ['js/yarn-intake.js', 'text/javascript; charset=utf-8'],
   '/icons/icon-192.png': ['icons/icon-192.png', 'image/png'],
   '/icons/icon-512.png': ['icons/icon-512.png', 'image/png'],

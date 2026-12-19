@@ -51,6 +51,7 @@ try {
  d.querySelector('[name=model]').value='vision'; d.querySelector('[name=apiKey]').value='test';
  d.querySelector('#saveAi').click(); d.querySelector('#closeDialog').click();
  d.querySelector('[data-view=gallery]').click(); d.querySelector('.card').click();
+ for(let i=0;i<50 && !d.querySelector('#editForm');i++) await new Promise(resolve=>setTimeout(resolve,100));
  const form=d.querySelector('#editForm');
  const img=Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aWQAAAAASUVORK5CYII='),c=>c.charCodeAt(0));
  const transfer=new DataTransfer(); transfer.items.add(new File([img],'label.png',{type:'image/png'})); form.elements.labelFile.files=transfer.files;
@@ -64,6 +65,7 @@ try {
  await new Promise(resolve=>setTimeout(resolve,300));
  check((await store.list())[0].brand==='ACME', 'label confirmation persists');
  d.querySelector('.card').click();
+ for(let i=0;i<50 && (!d.querySelector('#dialog').open || d.querySelector('#editForm')===form);i++) await new Promise(resolve=>setTimeout(resolve,100));
  const photoForm=d.querySelector('#editForm');
  const replacement=new DataTransfer(); replacement.items.add(new File([img],'yarn.png',{type:'image/png'}));
  photoForm.elements.yarnPhoto.files=replacement.files;
@@ -75,6 +77,17 @@ try {
  check(updated.brand==='ACME' && updated.labelPhoto, 'replacement preserves label and other fields');
  await store.undo();
  check(!(await store.list())[0].photo, 'undo restores prior photo');
- document.documentElement.dataset.testResult='pass';
+ await store.saveMany(Array.from({length:15},(_,i)=>({id:'page-'+i,colorName:'分页'+i,colorCategory:'蓝色',photo:'data:image/png;base64,AA==',originalPhoto:'data:image/png;base64,original',count:1,remainingCount:1,locations:[]})));
+ const summaries=await store.listSummary();
+ check(summaries.length===16 && summaries.every(x=>!('photo' in x)&&!('originalPhoto' in x)), 'gallery summary excludes photographs');
+ frame.contentWindow.location.reload(); await new Promise(resolve=>frame.addEventListener('load',resolve,{once:true})); await new Promise(resolve=>setTimeout(resolve,300));
+ const pageDoc=frame.contentDocument;
+ check(pageDoc.querySelectorAll('.card').length===12 && !!pageDoc.querySelector('#nextPage'), 'gallery limits first page');
+ pageDoc.querySelector('#nextPage').click(); check(pageDoc.querySelectorAll('.card').length===4, 'gallery displays next page');
+ const historyBefore=(await store.history()).length;
+ check(await store.importItem({id:'restored-1',colorName:'恢复',photo:'data:image/png;base64,AA=='}) && (await store.getItem('restored-1')).photo, 'recovery import adds missing record with photo');
+ check(!(await store.importItem({id:'page-0',colorName:'覆盖'})) && (await store.getItem('page-0')).colorName==='分页0', 'recovery import never overwrites existing record');
+ check((await store.history()).length===historyBefore, 'recovery import does not duplicate photos into history');
+  document.documentElement.dataset.testResult='pass';
 } catch(e) { out.textContent += `FAIL ${e.stack}`; document.documentElement.dataset.testResult='fail'; }
 </script>

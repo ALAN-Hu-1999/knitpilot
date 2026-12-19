@@ -22,6 +22,12 @@ async function localList() {
   const db = await openDB(); const tx = db.transaction('items', 'readonly');
   return result(tx.objectStore('items').getAll());
 }
+// Traverse one record at a time so the gallery never holds every original photo.
+async function localListSummary() {
+  const db=await openDB(), tx=db.transaction('items','readonly'), store=tx.objectStore('items');
+  return new Promise((resolve,reject)=>{const rows=[], req=store.openCursor();req.onerror=()=>reject(req.error);req.onsuccess=()=>{const cursor=req.result;if(!cursor){resolve(rows);return;}const {photo,originalPhoto,labelPhoto,...summary}=cursor.value;rows.push(summary);cursor.continue();};});
+}
+async function localGetItem(id) { const db=await openDB(),tx=db.transaction('items','readonly');return result(tx.objectStore('items').get(id)); }
 async function localHistory() {
   const db = await openDB(); const tx = db.transaction('history', 'readonly');
   return (await result(tx.objectStore('history').getAll())).reverse();
@@ -116,6 +122,8 @@ async function mutate(change) {
 }
 function addHistory(state, row) { state.history.push({...row,id:Math.max(0,...state.history.map(x=>Number(x.id)||0))+1}); }
 export async function list() { return await mode()==='legacy' ? localList() : (await request('GET')).items; }
+export async function listSummary() { return await mode()==='legacy' ? localListSummary() : (await request('GET')).items.map(({photo,originalPhoto,labelPhoto,...summary})=>summary); }
+export async function getItem(id) { return await mode()==='legacy' ? localGetItem(id) : (await request('GET')).items.find(item=>item.id===id); }
 export async function history() { return await mode()==='legacy' ? localHistory() : (await request('GET')).history.slice().reverse(); }
 export async function save(item) { return (await saveMany([item]))[0]; }
 export async function saveMany(items) {
@@ -139,6 +147,16 @@ export async function undo() {
 }
 export async function exportBackup() { return {format:'yarnvault',version:1,exportedAt:new Date().toISOString(),items:await list()}; }
 export async function restoreBackup(backup) { return saveMany(await validateBackup(backup)); }
+// Adds one record without a history entry, so restoring hundreds of photos
+// does not duplicate each photo into the undo log.
+export async function importItem(item) {
+  const [record]=await validateBackup({format:'yarnvault',version:1,items:[item]});
+  await mode();
+  const db=await openDB(), tx=db.transaction('items','readwrite'), finished=done(tx), store=tx.objectStore('items');
+  const exists=await result(store.getKey(record.id));
+  if(!exists) store.add(record);
+  await finished; return !exists;
+}
 export async function importMissing(backup) {
   const incoming=await validateBackup(backup);
   if(await mode()==='legacy') {
