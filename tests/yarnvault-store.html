@@ -1,0 +1,73 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>YarnVault database tests</title>
+<pre id="output">RUNNING</pre>
+<script type="module">
+// Run in a disposable browser profile: these tests write to the YarnVault database.
+import * as db from '../js/yarnvault-store.js';
+const out = document.querySelector('#output');
+const results = [];
+const check = (condition, message) => { if (!condition) throw new Error(message); };
+async function test(name, fn) {
+  try { await fn(); results.push(`PASS ${name}`); }
+  catch (error) { results.push(`FAIL ${name}: ${error.stack || error}`); }
+}
+await test('empty database', async () => check((await db.list()).length === 0, 'profile must start empty'));
+let a, b;
+await test('batch creates distinct records despite matching supplier label', async () => {
+  [a, b] = await db.saveMany([
+    { label: '28', color: '红色', locations: [{ box: 'A01', quantity: 2 }], photo: 'data:image/png;base64,dGVzdA==' },
+    { label: '28', color: '红色', locations: [{ box: 'A02', quantity: 1 }], batch: 'other' },
+  ]);
+  check(a.id && b.id && a.id !== b.id, 'inventory IDs must be unique');
+  check((await db.list()).length === 2, 'both batches must remain separate');
+});
+await test('updates preserve creation date and original photograph', async () => {
+  await db.save({ ...a, color: '粉色' });
+  const updated = (await db.list()).find(x => x.id === a.id);
+  check(updated.color === '粉色' && updated.createdAt === a.createdAt && updated.photo === a.photo, 'updated record mismatch');
+});
+await test('undo restores update and keeps other records', async () => {
+  check(await db.undo(), 'undo should succeed');
+  const records = await db.list();
+  check(records.length === 2 && records.find(x => x.id === a.id).color === '红色', 'undo did not restore original');
+});
+await test('remove and undo restore complete record', async () => {
+  check(await db.remove(b.id), 'remove should succeed');
+  check(!(await db.list()).some(x => x.id === b.id), 'record still exists');
+  check(await db.undo(), 'undo should succeed');
+  check((await db.list()).some(x => x.id === b.id && x.locations[0].box === 'A02'), 'record not restored');
+});
+await test('duplicate IDs abort the whole batch', async () => {
+  let rejected = false;
+  try { await db.saveMany([{ id: 'duplicate' }, { id: 'duplicate' }]); } catch { rejected = true; }
+  check(rejected && !(await db.list()).some(x => x.id === 'duplicate'), 'invalid batch partially persisted');
+});
+await test('backup contains records and restores deleted data', async () => {
+  const backup = await db.exportBackup();
+  check(backup.items.length === 2 && backup.format === 'yarnvault', 'backup mismatch');
+  await db.remove(a.id);
+  await db.restoreBackup(backup);
+  check((await db.list()).some(x => x.id === a.id && x.photo === a.photo), 'backup did not restore photo');
+});
+await test('invalid backup is rejected without altering inventory', async () => {
+  const before = JSON.stringify(await db.list());
+  let rejected = false;
+  try { await db.restoreBackup({ format: 'yarnvault', version: 1, items: [{ id: 3 }] }); } catch { rejected = true; }
+  check(rejected && JSON.stringify(await db.list()) === before, 'invalid backup changed data');
+});
+await test('malformed fields and inconsistent location quantities are rejected atomically', async () => {
+  const before = JSON.stringify(await db.list());
+  for (const item of [
+    { id: 'bad', composition: 123 },
+    { id: 'bad', locations: 'A01' },
+    { id: 'bad', count: 3, remainingCount: 2, locations: [{ box: 'A01', count: 3 }] },
+  ]) {
+    let rejected = false;
+    try { await db.restoreBackup({ format: 'yarnvault', version: 1, items: [{ id: 'valid' }, item] }); } catch { rejected = true; }
+    check(rejected && JSON.stringify(await db.list()) === before, 'malformed restore modified inventory');
+  }
+});
+out.textContent = results.join('\n');
+document.documentElement.dataset.testResult = results.some(x => x.startsWith('FAIL')) ? 'fail' : 'pass';
+</script>

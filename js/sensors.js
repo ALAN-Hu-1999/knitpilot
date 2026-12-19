@@ -101,6 +101,16 @@ export function isRedTape(r, g, b) {
   return h <= 16 || h >= 344;
 }
 
+// Pink/magenta marker classifier. A supplied calibration is an HSV center and
+// tolerances; default tolerances cover common fluorescent craft tape.
+export function isMarkerColor(r, g, b, calibration = {}) {
+  const { h, s, v } = rgbToHsv(r, g, b);
+  if (s < (calibration.minS ?? 0.38) || v < (calibration.minV ?? 0.28)) return false;
+  const center = calibration.hue ?? 325;
+  const distance = Math.min(Math.abs(h - center), 360 - Math.abs(h - center));
+  return distance <= (calibration.hueTolerance ?? 42);
+}
+
 /** Find largest red blob centroid on a downsampled grid. Returns {x,y,count,bbox} | null. */
 export function findRedBlob(imageData, w, h) {
   const d = imageData.data;
@@ -141,7 +151,7 @@ export function findRedBlob(imageData, w, h) {
 }
 
 export class VisionSensor {
-  constructor({ onSample, onBlob } = {}) {
+  constructor({ onSample, onBlob, markerCalibration, bounds } = {}) {
     this.onSample = onSample;
     this.onBlob = onBlob;
     this.stream = null;
@@ -152,6 +162,33 @@ export class VisionSensor {
     this.raf = 0;
     this.lastBlob = null;
     this.running = false;
+    this.markerCalibration = markerCalibration || {};
+    this.bounds = bounds || null;
+    this.previousBlob = null;
+    this.previousCandidates = [];
+  }
+
+  calibrateMarker(r, g, b) {
+    const { h } = rgbToHsv(r, g, b);
+    this.markerCalibration = { ...this.markerCalibration, hue: h };
+    return this.markerCalibration;
+  }
+
+  calibrateMarkerAt(x, y) {
+    if (!this.ctx2d || !Number.isFinite(x) || !Number.isFinite(y)) return null;
+    const px = Math.max(0, Math.min(this.canvas.width - 1, Math.round(x * this.canvas.width)));
+    const py = Math.max(0, Math.min(this.canvas.height - 1, Math.round(y * this.canvas.height)));
+    const [r, g, b] = this.ctx2d.getImageData(px, py, 1, 1).data;
+    const calibration = this.calibrateMarker(r, g, b);
+    this.markerCalibration = { ...calibration, y: py / this.canvas.height };
+    return this.markerCalibration;
+  }
+
+  setBounds(left, right) {
+    if (Number.isFinite(left) && Number.isFinite(right) && right - left >= 0.15) {
+      this.bounds = { left, right };
+    }
+    return this.bounds;
   }
 
   async start(videoEl) {
@@ -180,10 +217,14 @@ export class VisionSensor {
       this.ctx2d.drawImage(v, 0, 0, w, h);
     } catch { return; }
     const img = this.ctx2d.getImageData(0, 0, w, h);
-    const blob = findRedBlob(img, w, h);
+    // Use the marker's calibrated hue and continuity to avoid stationary pink
+    // trim winning merely because it occupies more pixels.
+    const blob = findMarkerBlob(img, w, h, this.markerCalibration, this.previousBlob);
+    if (blob) this.previousBlob = blob;
     this.lastBlob = blob;
     this.onBlob?.(blob);
-    this.onSample?.({ t: performance.now(), x: blob ? blob.x : null });
+    this.onSample?.({ t: performance.now(), x: blob ? blob.x : null, y: blob?.y,
+      confidence: blob?.confidence ?? 0, occluded: !blob, bounds: this.bounds });
   }
 
   stop() {
@@ -193,4 +234,38 @@ export class VisionSensor {
     this.stream = null;
     if (this.video) this.video.srcObject = null;
   }
+}
+
+export function findMarkerBlob(imageData, w, h, calibration = {}, previous = null) {
+  const d = imageData.data, mask = new Uint8Array(w * h);
+  for (let i = 0; i < w * h; i++) mask[i] = isMarkerColor(d[i * 4], d[i * 4 + 1], d[i * 4 + 2], calibration) ? 1 : 0;
+  const seen = new Uint8Array(w * h), stack = [];
+  let best = null;
+  for (let start = 0; start < mask.length; start++) {
+    if (!mask[start] || seen[start]) continue;
+    let count = 0, sx = 0, sy = 0, minX = w, maxX = 0, minY = h, maxY = 0;
+    stack.length = 0; stack.push(start); seen[start] = 1;
+    while (stack.length) {
+      const p = stack.pop(), x = p % w, y = (p / w) | 0; count++; sx += x; sy += y;
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      for (const q of [p - 1, p + 1, p - w, p + w]) {
+        if (q < 0 || q >= mask.length || seen[q] || !mask[q] || Math.abs((q % w) - x) > 1) continue;
+        seen[q] = 1; stack.push(q);
+      }
+    }
+    if (count < 2) continue;
+    const x = sx / count / w, y = sy / count / h;
+    const displacement = previous ? Math.abs(x - previous.x) : 0;
+    const continuity = previous ? Math.max(0, 1 - displacement / 0.45) : 0.5;
+    const hasCalibratedY = Number.isFinite(calibration.y);
+    const verticalFit = hasCalibratedY ? Math.max(0, 1 - Math.abs(y - calibration.y) / 0.22) : 0.5;
+    // Once tracking has started, favor a component with plausible motion over
+    // an equally colored stationary decoration while retaining position continuity.
+    const score = Math.log1p(count) * (previous
+      ? 0.3 + continuity * 0.3 + verticalFit * 0.4 + Math.min(1, displacement * 8)
+      : 0.5 + verticalFit * 0.5);
+    if (!best || score > best.score) best = { x, y, count, minX: minX / w, maxX: maxX / w,
+      minY: minY / h, maxY: maxY / h, score, confidence: Math.min(0.99, 0.35 + count / 30 + continuity * 0.3) };
+  }
+  return best;
 }

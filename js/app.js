@@ -418,8 +418,13 @@ function onAudioFrame(frame) {
 }
 
 function onVisionSample(sample) {
-  const evs = feedVisionSample(visionDet, { ...sample, mutedSensor: engine?.paused });
-  if (engine && engine.paused) return;
+  if (engine && engine.paused) {
+    // Do not carry a partial traverse across a pause. Resume from a known end.
+    visionDet.state = 'unknown'; visionDet.origin = null; visionDet.peakProgress = 0;
+    visionDet.lostSince = null; visionDet.confidence = 1;
+    return;
+  }
+  const evs = feedVisionSample(visionDet, sample);
   for (const ev of evs) handleDecisions(offerEvent(fusion, 'vision', ev), '📷视觉');
 }
 
@@ -496,7 +501,10 @@ async function startSensors(sourceLabel = '启动') {
     }
     if (mode === 'vision' || mode === 'fusion') {
       if (!visionSensor) {
-        visionSensor = new VisionSensor({ onSample: onVisionSample, onBlob });
+        visionSensor = new VisionSensor({ onSample: onVisionSample, onBlob,
+          markerCalibration: { ...(settings.markerHue == null ? {} : { hue: settings.markerHue }),
+            ...(settings.markerY == null ? {} : { y: settings.markerY }) },
+          bounds: { left: settings.boundLeft / 100, right: settings.boundRight / 100 } });
       }
       if (!visionRunning) {
         $('camPlaceholder').style.display = 'none';
@@ -635,6 +643,7 @@ function syncCalibrationUI() {
   visionDet.left = settings.boundLeft / 100;
   visionDet.right = settings.boundRight / 100;
   visionDet.mirror = settings.mirror;
+  if (visionSensor) visionSensor.setBounds(settings.boundLeft / 100, settings.boundRight / 100);
   $('mirrorToggle').checked = settings.mirror;
   $('camVideo').style.transform = settings.mirror ? 'scaleX(-1)' : '';
   $('audioSens').value = Math.round(settings.sensitivity * 100);
@@ -726,10 +735,12 @@ function init() {
 
   $('boundLeft').addEventListener('input', (e) => {
     settings.boundLeft = Math.min(Number(e.target.value), settings.boundRight - 5);
+    if (visionDet.state === 'traversing') { visionDet.state = 'unknown'; visionDet.origin = null; visionDet.peakProgress = 0; }
     syncCalibrationUI(); scheduleSave();
   });
   $('boundRight').addEventListener('input', (e) => {
     settings.boundRight = Math.max(Number(e.target.value), settings.boundLeft + 5);
+    if (visionDet.state === 'traversing') { visionDet.state = 'unknown'; visionDet.origin = null; visionDet.peakProgress = 0; }
     syncCalibrationUI(); scheduleSave();
   });
   $('mirrorToggle').addEventListener('change', (e) => {
@@ -739,6 +750,17 @@ function init() {
   });
   $('calibLeftBtn').addEventListener('click', () => calibrateEnd('left'));
   $('calibRightBtn').addEventListener('click', () => calibrateEnd('right'));
+  $('calibMarkerBtn').addEventListener('click', () => {
+    if (!visionSensor || !lastBlob) { toast('先启动摄像头并让标记出现在画面中'); return; }
+    const calibration = visionSensor.calibrateMarkerAt(lastBlob.x, lastBlob.y);
+    if (!calibration || calibration.minS > 0.75) { toast('当前像素不够鲜艳，请让镜头对准粉/洋红标记再试'); return; }
+    settings.markerHue = calibration.hue;
+    settings.markerY = calibration.y;
+    visionSensor.previousBlob = null;
+    addLog(`摄像头标记颜色已校准：HSV 色相 ${calibration.hue.toFixed(0)}°`);
+    scheduleSave();
+    toast('标记颜色已校准');
+  });
   $('audioSens').addEventListener('input', (e) => {
     settings.sensitivity = Number(e.target.value) / 100;
     syncCalibrationUI(); scheduleSave();

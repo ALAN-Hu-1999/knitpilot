@@ -133,6 +133,10 @@ export function createVisionDetector(opts = {}) {
     lastSeenAt: -Infinity,
     lostSince: null,
     lastX: null,
+    lastT: null,
+    direction: 0,
+    confidence: 1,
+    boundsSamples: [],
     events: [],
   };
 }
@@ -151,13 +155,22 @@ function zoneOf(det, x) {
 export function feedVisionSample(det, sample) {
   const { t } = sample;
   const out = [];
+  // Accept camera-calibrated/observed travel bounds. Smooth updates so a
+  // briefly clipped frame cannot shrink the active width dramatically.
+  if (sample.bounds && Number.isFinite(sample.bounds.left) && Number.isFinite(sample.bounds.right) && sample.bounds.right - sample.bounds.left >= 0.15) {
+    det.boundsSamples.push(sample.bounds);
+    if (det.boundsSamples.length > 5) det.boundsSamples.shift();
+    const n = det.boundsSamples.length;
+    det.left += (det.boundsSamples.reduce((a, b) => a + b.left, 0) / n - det.left) * 0.25;
+    det.right += (det.boundsSamples.reduce((a, b) => a + b.right, 0) / n - det.right) * 0.25;
+  }
   const rawX = sample.x;
   const x = rawX === null || rawX === undefined ? null : normX(det, rawX);
 
   if (x === null) {
     if (det.state === 'traversing') {
       if (det.lostSince === null) det.lostSince = t;
-      else if (t - det.lostSince > 1200) {
+      else if (t - det.lostSince > 800) {
         const ev = { kind: 'uncertain', reason: 'marker-lost-mid-pass', t, progress: det.peakProgress };
         det.events.push(ev); out.push(ev);
         det.state = 'unknown'; det.origin = null; det.peakProgress = 0; det.lostSince = null;
@@ -165,9 +178,25 @@ export function feedVisionSample(det, sample) {
     }
     return out;
   }
+  const recoveredAfterMs = det.lostSince === null ? 0 : t - det.lostSince;
+  const recoveryJump = det.lastX !== null && Math.abs(x - det.lastX) > 0.22;
+  if (det.state === 'traversing' && det.lostSince !== null && (recoveredAfterMs > 100 || recoveryJump)) {
+    const ev = { kind: 'uncertain', reason: 'marker-reacquired-after-occlusion', t, progress: det.peakProgress, occlusionMs: recoveredAfterMs };
+    det.events.push(ev); out.push(ev);
+    const recoveredZone = zoneOf(det, x);
+    det.state = recoveredZone === 'left' ? 'atLeft' : recoveredZone === 'right' ? 'atRight' : 'unknown';
+    det.origin = null; det.peakProgress = 0; det.confidence = 1; det.lostSince = null;
+    det.lastSeenAt = t; det.lastX = x; det.lastT = t;
+    return out;
+  }
+  if (det.state === 'traversing' && det.lostSince !== null) det.confidence = Math.min(det.confidence, 0.7);
   det.lostSince = null;
   det.lastSeenAt = t;
+  const dx = det.lastX === null ? 0 : x - det.lastX;
+  det.direction = Math.abs(dx) < 0.006 ? det.direction : Math.sign(dx);
+  det.confidence = Math.min(det.confidence, sample.confidence ?? 1);
   det.lastX = x;
+  det.lastT = t;
   const zone = zoneOf(det, x);
   const span = Math.max(1e-6, det.right - det.left);
 
@@ -188,6 +217,7 @@ export function feedVisionSample(det, sample) {
       det.state = 'traversing';
       det.origin = atLeft ? 'left' : 'right';
       det.peakProgress = atLeft ? (x - det.left) / span : (det.right - x) / span;
+      det.confidence = sample.confidence ?? 1;
     }
     return out;
   }
@@ -198,10 +228,10 @@ export function feedVisionSample(det, sample) {
   const targetZone = det.origin === 'left' ? 'right' : 'left';
 
   if (zone === targetZone && progress >= 0.92) {
-    const ev = { kind: 'pass', t, confidence: 0.9, durationMs: null };
+    const ev = { kind: 'pass', t, confidence: Math.max(0.25, Math.min(0.95, 0.55 + det.peakProgress * 0.25 + det.confidence * 0.15)), durationMs: null, direction: det.origin };
     det.events.push(ev); out.push(ev);
     det.state = det.origin === 'left' ? 'atRight' : 'atLeft';
-    det.origin = null; det.peakProgress = 0;
+    det.origin = null; det.peakProgress = 0; det.confidence = 1;
     return out;
   }
   if (zone === (det.origin === 'left' ? 'left' : 'right')) {
@@ -257,6 +287,9 @@ export function offerEvent(fus, source, ev) {
   if (ev.kind === 'click') { fus.counts.clicks++; flog(fus, t, `${source}: click ignored`); return out; }
   if (ev.kind === 'partial') { fus.counts.partials++; flog(fus, t, `${source}: partial pass, no count`); return out; }
   if (ev.kind === 'uncertain') {
+    // An ambiguous pass invalidates a nearby held sensor-only candidate;
+    // present one confirmation request instead of later counting it silently.
+    if (fus.pending && Math.abs(t - fus.pending.t) <= FUSION.MATCH_WINDOW_MS) fus.pending = null;
     fus.counts.uncertain++;
     flog(fus, t, `${source}: UNCERTAIN ${ev.reason} → ask user`);
     out.push({ action: 'ask', reason: ev.reason, source, t });
@@ -288,6 +321,13 @@ export function offerEvent(fus, source, ev) {
       fus.lastCountedAt = p.t; fus.counts.rows++; fus.counts.loneCounts++;
       flog(fus, p.t, `fusion: lone ${p.source} pass counted (partner silent)`);
       out.push({ action: 'count', confidence: p.confidence, source: p.source, t: p.t, lone: true });
+    }
+    if (fus.pending && fus.pending.source === source) {
+      // Repeated detection from one source is not corroboration and must not
+      // replace the original candidate or create a second row.
+      fus.counts.suppressedDuplicates++;
+      flog(fus, t, `${source}: repeated pending pass suppressed`);
+      return out;
     }
     fus.pending = { source, confidence: ev.confidence, t, event: ev };
     flog(fus, t, `fusion: ${source} pass held, awaiting partner`);

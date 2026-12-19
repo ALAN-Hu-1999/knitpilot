@@ -1,0 +1,15 @@
+﻿{
+  "id": "./yarnvault.html",
+  "name": "YarnVault 毛线库存",
+  "short_name": "YarnVault",
+  "description": "你的毛线色卡与收纳箱",
+  "start_url": "./yarnvault.html",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f7f4ef",
+  "theme_color": "#f7f4ef",
+  "icons": [
+    { "src": "./icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "./icons/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}

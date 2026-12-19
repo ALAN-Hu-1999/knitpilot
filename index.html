@@ -94,7 +94,7 @@
     <div class="mode-grid" role="radiogroup" aria-label="计数模式">
       <label class="mode-card"><input type="radio" name="sensorMode" value="manual"> <strong>手动</strong><span>点按钮＋1（最可靠）</span></label>
       <label class="mode-card"><input type="radio" name="sensorMode" value="audio"> <strong>🎤 麦克风</strong><span>听云台滑行声</span></label>
-      <label class="mode-card"><input type="radio" name="sensorMode" value="vision"> <strong>📷 摄像头</strong><span>追踪红色胶带标记</span></label>
+      <label class="mode-card"><input type="radio" name="sensorMode" value="vision"> <strong>📷 摄像头</strong><span>追踪粉/洋红标记</span></label>
       <label class="mode-card"><input type="radio" name="sensorMode" value="fusion"> <strong>🎤📷 融合</strong><span>双传感器互证（推荐）</span></label>
     </div>
 
@@ -108,9 +108,10 @@
     <div class="cam-wrap">
       <video id="camVideo" playsinline muted></video>
       <canvas id="camOverlay"></canvas>
-      <div id="camPlaceholder" class="cam-placeholder">摄像头预览将在这里显示<br>红色标记会被框出，左右两条线是标定边界</div>
+      <div id="camPlaceholder" class="cam-placeholder">摄像头预览将在这里显示<br>粉/洋红标记会被框出，左右两条线是标定边界</div>
     </div>
     <div id="markerStatus" class="status-text">标记：—</div>
+    <div class="btn-row"><button id="calibMarkerBtn" class="btn btn-ghost">🎨 校准粉/洋红标记颜色（先启动摄像头）</button></div>
 
     <div class="calib-grid">
       <div class="calib-card">

@@ -15,6 +15,7 @@ const MIME = {
   '.png': 'image/png',
   '.svg': 'image/svg+xml',
   '.md': 'text/markdown; charset=utf-8',
+  '.cer': 'application/x-x509-ca-cert',
 };
 
 createServer(async (req, res) => {

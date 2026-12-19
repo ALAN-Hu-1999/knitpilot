@@ -4,3 +4,12 @@ research/audio/*/audio16k.wav
 node_modules/
 dl/
 *.log
+# Local TLS material and user data must not be published.
+*.key
+*.pem
+*.p12
+*.pfx
+knitpilot-local-ca.cer
+.env
+.env.*
+!.env.example
